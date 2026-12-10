@@ -1,2 +1,0 @@
-export const firebaseConfig={apiKey:'AIzaSyCt92aRBfASj5tHys2u7JnNHNcm9lfBJ_g',authDomain:'film-seminar.firebaseapp.com',projectId:'film-seminar',storageBucket:'film-seminar.firebasestorage.app',messagingSenderId:'288084450054',appId:'1:288084450054:web:be6fdf4098d827614c5c87',databaseURL:'https://film-seminar-default-rtdb.europe-west1.firebasedatabase.app'};
-export const eventId=new URLSearchParams(location.search).get('event')||'gorunmeyen-men';
