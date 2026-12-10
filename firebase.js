@@ -1,0 +1,19 @@
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
+import {getAuth,signInAnonymously} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
+import {getFirestore,doc,collection,addDoc,query,orderBy,limit,onSnapshot,serverTimestamp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
+import {getDatabase,ref,onValue,onDisconnect,set,push,get} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js';
+import {firebaseConfig,eventId} from './config.js';
+export async function connect(ui){
+ if(!/^[a-zA-Z0-9_-]{1,100}$/.test(eventId))throw Error('Tədbir linki yanlışdır.');
+ const app=initializeApp(firebaseConfig),auth=getAuth(app);await auth.authStateReady();const user=auth.currentUser||(await signInAnonymously(auth)).user;
+ const db=getDatabase(app),fs=getFirestore(app),event=doc(fs,'events',eventId),col=collection(event,'comments');
+ onValue(ref(db,'.info/serverTimeOffset'),s=>ui.clock(s.val()||0),ui.error);
+ let started=false;
+ onSnapshot(event,s=>{ui.event(s.exists()?s.data():null);if(!s.exists()||started)return;started=true;
+ const presence=ref(db,`presence/${eventId}`),visitors=ref(db,`visitors/${eventId}`),visitor=ref(db,`visitors/${eventId}/${user.uid}`);
+ onValue(ref(db,'.info/connected'),async s=>{ui.connection(s.val()===true);if(!s.val())return;try{const session=push(ref(db,`presence/${eventId}/${user.uid}`));await onDisconnect(session).remove();await set(session,true);if(!(await get(visitor)).exists()){try{await set(visitor,true);}catch(e){if(!(await get(visitor)).exists())throw e;}}}catch(e){ui.error(e);}},ui.error);
+ onValue(presence,s=>ui.online(s.numChildren()),ui.error);onValue(visitors,s=>ui.total(s.numChildren()),ui.error);
+ let subscriptions=[],items=[];onSnapshot(query(col,orderBy('createdAt','desc'),limit(100)),snap=>{subscriptions.forEach(f=>f());subscriptions=[];items=snap.docs.map(d=>({id:d.id,...d.data(),replies:[]}));ui.render(items);for(const item of items){subscriptions.push(onSnapshot(collection(col,item.id,'replies'),r=>{item.replies=r.docs.map(d=>d.data());ui.render(items);},ui.error));}},ui.error);
+ ui.ready((name,text)=>addDoc(col,{name,text,uid:user.uid,createdAt:serverTimestamp()}));
+ },ui.error);
+}
