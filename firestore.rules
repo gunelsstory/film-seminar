@@ -1,0 +1,31 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+ function signed(){return request.auth != null;}
+ function admin(){return signed() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));}
+ function admitted(e){return signed() && exists(/databases/$(database)/documents/events/$(e)) && exists(/databases/$(database)/documents/events/$(e)/admissions/$(request.auth.uid));}
+ match /settings/activeEvent {allow get: if signed(); allow write: if admin();}
+ match /admins/{uid} {allow get: if signed() && request.auth.uid == uid; allow write: if false;}
+ match /events/{e} {
+ allow read: if admin() || admitted(e);
+ allow write: if admin();
+ match /tickets/{code} {
+ allow get: if signed(); allow list: if admin();
+ allow create,delete: if admin();
+ allow update: if admin() || (signed() && resource.data.usedBy == '' && resource.data.get('blocked',false) == false && request.resource.data.usedBy == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedBy']) && getAfter(/databases/$(database)/documents/events/$(e)/admissions/$(request.auth.uid)).data.ticket == code && get(/databases/$(database)/documents/events/$(e)).data.status != 'ended' && request.time < get(/databases/$(database)/documents/events/$(e)).data.endTime);
+ }
+ match /admissions/{uid} {
+ allow get: if admin() || (signed() && request.auth.uid == uid);
+ allow list: if admin();
+ allow create: if signed() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['ticket']) && get(/databases/$(database)/documents/events/$(e)/tickets/$(request.resource.data.ticket)).data.usedBy == '' && getAfter(/databases/$(database)/documents/events/$(e)/tickets/$(request.resource.data.ticket)).data.usedBy == uid;
+ allow update,delete: if admin();
+ }
+ match /comments/{c} {
+ allow read: if admin() || admitted(e);
+ allow create: if admitted(e) && get(/databases/$(database)/documents/events/$(e)).data.commentsEnabled == true && request.resource.data.keys().hasOnly(['name','text','uid','createdAt']) && request.resource.data.uid == request.auth.uid && request.resource.data.name is string && request.resource.data.name.size() <= 100 && request.resource.data.text is string && request.resource.data.text.size() <= 2000 && request.resource.data.createdAt == request.time;
+ allow update,delete: if admin();
+ match /replies/{r} {allow read: if admin() || admitted(e); allow write: if admin();}
+ }
+ }
+ }
+}
